@@ -1,0 +1,36 @@
+[package]
+name = "agent17-mod-installer"
+version = "1.1.0"
+edition = "2021"
+build = "build.rs"
+description = "Agent17 0.26.10 内置修改器 MOD 安装器（GUI + CLI + 自动更新）"
+
+[lib]
+name = "agent17_mod_installer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "agent17-mod-installer"
+path = "src/main.rs"
+
+[[bin]]
+name = "agent17-mod-cli"
+path = "src/bin/agent17-mod-cli.rs"
+
+[[bin]]
+name = "agent17-mod-pack"
+path = "src/bin/agent17-mod-pack.rs"
+
+[dependencies]
+eframe = "0.31"
+rfd = { version = "0.15", default-features = false }
+ureq = "2.12"
+sha2 = "0.10"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
