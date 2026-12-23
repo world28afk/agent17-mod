@@ -53,6 +53,7 @@ init python:
     g_cheat_drink_mode = ""
     g_cheat_drink_input = ""
     g_cheat_cam_infinite = False
+    _cheat_actor_cn_cache = {}
 
     import os as _cheat_os
 
@@ -3686,10 +3687,10 @@ init python:
         except Exception:
             g_InventoryPuzzle = list()
         try:
-            if not hasattr(store, "g_InventoryQuest") or not isinstance(g_InventoryQuest, list):
-                g_InventoryQuest = list()
+            if not hasattr(store, "gd_InventoryQuest") or not isinstance(gd_InventoryQuest, dict):
+                gd_InventoryQuest = dict()
         except Exception:
-            g_InventoryQuest = list()
+            gd_InventoryQuest = dict()
         try:
             if not hasattr(store, "g_InventorySkill") or not isinstance(g_InventorySkill, list):
                 g_InventorySkill = list()
@@ -3776,19 +3777,20 @@ init python:
         return sorted(set(keys))
 
     def Cheat_QuestStatus(key):
-        # 0=\u672a\u5f00\u59cb 1=\u8fdb\u884c\u4e2d 2=\u9636\u6bb5\u8fdb\u884c\u4e2d 3=\u5df2\u5b8c\u6210
+        # 0=未开始 1=进行中 2=阶段进行中 3=已完成
+        # v7.2：真实数据在 gd_InventoryQuest（dict: pKey -> QuestData，字段 tesk）；旧的 g_InventoryQuest 并不存在
         try:
-            q = GetQuest(key)
-            if q is not None and q.tesk is not None:
-                return int(q.tesk)
+            inv = Cheat_SafeGlobal("gd_InventoryQuest", None)
+            if isinstance(inv, dict):
+                q = inv.get(key)
+                if q is not None and getattr(q, "tesk", None) is not None:
+                    return int(q.tesk or 0)
         except Exception:
             pass
         try:
-            for q in Cheat_SafeGlobal("g_InventoryQuest", list()):
-                if q is None:
-                    continue
-                if str(getattr(q, "key", "")) == key:
-                    return int(getattr(q, "tesk", 0) or 0)
+            q = GetQuest(key)
+            if q is not None and getattr(q, "tesk", None) is not None:
+                return int(q.tesk)
         except Exception:
             pass
         return 0
@@ -3857,24 +3859,161 @@ init python:
         return cnt
 
     def Cheat_QuestStateOf(key):
-        # 0=未开始 1=进行中 2=阶段进行中 3=已完成；只查已接任务列表，避免对全部任务建对象
+        # 0=未开始 1=进行中 2=阶段进行中 3=已完成；只读 gd_InventoryQuest 字典，避免对全部任务建对象
         try:
-            for q in Cheat_SafeGlobal("g_InventoryQuest", list()):
-                if q is None:
-                    continue
-                try:
-                    if str(getattr(q, "key", "")) == str(key) and getattr(q, "tesk", None) is not None:
-                        return int(q.tesk or 0)
-                except Exception:
-                    pass
+            inv = Cheat_SafeGlobal("gd_InventoryQuest", None)
+            if isinstance(inv, dict):
+                q = inv.get(key)
+                if q is not None and getattr(q, "tesk", None) is not None:
+                    return int(q.tesk or 0)
         except Exception:
             pass
         return 0
 
+    def Cheat_QuestIsInProgress(key):
+        # 与原版 QuestData.IsInProgress 一致：tesk 为 1/2，或 tesk==0 但前置任务 first_quest 已完成（因此解锁）
+        try:
+            st = Cheat_QuestStateOf(key)
+            if st in (1, 2):
+                return True
+            if st == 0:
+                tb = Cheat_SafeGlobal("TB_Quest", None)
+                if isinstance(tb, dict):
+                    v = tb.get(key)
+                    if isinstance(v, dict):
+                        fq = str(v.get("first_quest", "0") or "0").strip()
+                        if fq not in ("", "0"):
+                            return bool(IsClearQuest(fq))
+        except Exception:
+            pass
+        return False
+
+    def Cheat_QuestCategory(key):
+        # 筛选分类：3=已完成 1=进行中 0=未开始
+        try:
+            if Cheat_QuestStateOf(key) == 3:
+                return "3"
+            if Cheat_QuestIsInProgress(key):
+                return "1"
+        except Exception:
+            pass
+        return "0"
+
+    def Cheat_QuestCounts():
+        # 返回 (总数, 已完成, 进行中, 未开始)
+        total = 0
+        done = 0
+        prog = 0
+        for k in Cheat_QuestList():
+            total += 1
+            cat = Cheat_QuestCategory(k)
+            if cat == "3":
+                done += 1
+            elif cat == "1":
+                prog += 1
+        return (total, done, prog, max(0, total - done - prog))
+
+    def Cheat_ActorNameCN(actorKey):
+        # 角色 key -> 中文显示名（带缓存；'?' / [name] 这类占位名回退为 key 或“玩家”）
+        try:
+            key = str(actorKey or "")
+            cache = Cheat_SafeGlobal("_cheat_actor_cn_cache", None)
+            if isinstance(cache, dict) and key in cache:
+                return cache[key]
+            nm = ""
+            try:
+                nm = str(GetActor(key).Name())
+            except Exception:
+                nm = key
+            try:
+                nm = str(Cheat_TranslateCN(nm))
+            except Exception:
+                pass
+            if (not nm) or nm == "?" or nm.startswith("[name]"):
+                if key == "e":
+                    nm = "玩家"
+                elif key == "ec":
+                    nm = "玩家（变声）"
+                else:
+                    nm = key
+            try:
+                if isinstance(cache, dict):
+                    cache[key] = nm
+            except Exception:
+                pass
+            return nm
+        except Exception:
+            return str(actorKey or "")
+
+    def Cheat_QuestRelatedKeys(key):
+        # 任务关联人物 key：目标人物(goal_type=actor/actor_coom) > 图标人物(icon_type=actor) > 移动人物(move_actor)
+        # > 任务 key 中出现的角色名（长度 >= 4，按非字母边界匹配，如 q_anriel_16 / q_camera_anriel1 / card_erica_*）
+        out = list()
+        try:
+            tb = Cheat_SafeGlobal("TB_Quest", None)
+            v = tb.get(key) if isinstance(tb, dict) else None
+            actors = Cheat_SafeGlobal("TB_Actor", None)
+            if not isinstance(actors, dict):
+                actors = dict()
+            def _add(a):
+                a = str(a or "").strip()
+                if (not a) or a in ("0", "None"):
+                    return
+                if a in actors and a not in out:
+                    out.append(a)
+            if isinstance(v, dict):
+                gt = str(v.get("goal_type", "0") or "0")
+                if gt in ("actor", "actor_coom"):
+                    _add(v.get("goal_value", ""))
+                it = str(v.get("icon_type", "0") or "0")
+                if it == "actor":
+                    _add(v.get("icon", ""))
+                _add(v.get("move_actor", ""))
+            low = str(key or "").lower()
+            have = [str(x).lower() for x in out]
+            for a in actors.keys():
+                al = str(a).lower()
+                if len(al) < 4 or al in have:
+                    continue
+                pos = low.find(al)
+                if pos < 0:
+                    continue
+                before = low[pos - 1] if pos > 0 else "_"
+                after = low[pos + len(al)] if pos + len(al) < len(low) else "_"
+                if (not before.isalpha()) and (not after.isalpha()):
+                    out.append(a)
+                    have.append(al)
+        except Exception:
+            pass
+        return out
+
+    def Cheat_QuestRelatedNames(key):
+        # 关联人物中文名（"Erica / Anriel"），空串表示无关联人物；缓存放 renpy.session，不写入存档
+        try:
+            cache = renpy.session.get("_cheat_quest_rel_cache")
+            if not isinstance(cache, dict):
+                cache = dict()
+                renpy.session["_cheat_quest_rel_cache"] = cache
+            if key in cache:
+                return cache[key]
+            names = list()
+            for a in Cheat_QuestRelatedKeys(key):
+                nm = Cheat_ActorNameCN(a)
+                if nm and nm not in names:
+                    names.append(nm)
+            res = " / ".join(names)
+            cache[key] = res
+            return res
+        except Exception:
+            return ""
+
     def Cheat_SetQuestState(st):
         try:
             global g_cheat_quest_state, g_cheat_quest_page
-            g_cheat_quest_state = str(st or "")
+            st = str(st or "")
+            if st == "1,2":
+                st = "1"
+            g_cheat_quest_state = st
             g_cheat_quest_page = 1
         except Exception:
             pass
@@ -3885,10 +4024,17 @@ init python:
         states = [x for x in st.split(",") if x != ""]
         out = list()
         for k in Cheat_QuestList():
-            if txt and not (txt in k.lower() or txt in Cheat_QuestNameCN(k).lower()):
-                continue
-            if states and str(Cheat_QuestStateOf(k)) not in states:
-                continue
+            if txt:
+                hay = (k + " " + Cheat_QuestNameCN(k) + " " + Cheat_QuestRelatedNames(k)).lower()
+                if txt not in hay:
+                    continue
+            if states:
+                cat = Cheat_QuestCategory(k)
+                if cat == "1":
+                    if ("1" not in states) and ("2" not in states):
+                        continue
+                elif cat not in states:
+                    continue
             out.append(k)
         return out
 
@@ -4551,6 +4697,7 @@ screen cheat_tab_quest():
     style_prefix "cmt"
     $ _quest_all = Cheat_QuestQuestFilter(g_cheat_quest_filter)
     $ _quest_p, _quest_pages, _quest_total, _quest_rows = Cheat_Paging(_quest_all, "g_cheat_quest_page")
+    $ _q_total_n, _q_done_n, _q_prog_n, _q_todo_n = Cheat_QuestCounts()
 
     side "c r":
         viewport:
@@ -4572,7 +4719,7 @@ screen cheat_tab_quest():
 
                     hbox:
                         spacing 6
-                        text "搜索:" style "cmt_label" yalign 0.5
+                        text "搜索(任务/人物):" style "cmt_label" yalign 0.5
                         button:
                             style "cm_focus"
                             action Function(Cheat_FocusInput, "g_cheat_quest_filter")
@@ -4588,13 +4735,13 @@ screen cheat_tab_quest():
                                     style "cmt_input"
                                     action Function(Cheat_ApplyQuestFilter)
                         textbutton "筛选" style "cmt_mini" action Function(Cheat_ApplyQuestFilter)
-                        text "当前任务数: [len(g_InventoryQuest)]" style "cmt_body" yalign 0.5
+                        text "任务 [_q_total_n] · 已完成 [_q_done_n] · 进行中 [_q_prog_n] · 未开始 [_q_todo_n]" style "cmt_body" yalign 0.5
 
                     hbox:
                         spacing 6
                         text "状态:" style "cmt_label" yalign 0.5
                         textbutton "全部" style "cmt_chip" selected (g_cheat_quest_state == "") action Function(Cheat_SetQuestState, "")
-                        textbutton "进行中" style "cmt_chip" selected (g_cheat_quest_state == "1,2") action Function(Cheat_SetQuestState, "1,2")
+                        textbutton "进行中" style "cmt_chip" selected (g_cheat_quest_state == "1" or g_cheat_quest_state == "1,2") action Function(Cheat_SetQuestState, "1")
                         textbutton "已完成" style "cmt_chip" selected (g_cheat_quest_state == "3") action Function(Cheat_SetQuestState, "3")
                         textbutton "未开始" style "cmt_chip" selected (g_cheat_quest_state == "0") action Function(Cheat_SetQuestState, "0")
 
@@ -4619,8 +4766,13 @@ screen cheat_tab_quest():
                                 xfill True
                                 vbox:
                                     spacing 1
+                                    $ _q_rel = Cheat_QuestRelatedNames(qk)
                                     text "[Cheat_QuestNameCN(qk)]" style "cmt_row_name"
                                     text "[qk] - 状态: [Cheat_QuestStatusText(Cheat_QuestStatus(qk))]" style "cmt_row_id"
+                                    if _q_rel:
+                                        text "关联人物: [_q_rel]" style "cmt_row_id" color _cm_c_accent
+                                    else:
+                                        text "关联人物: （无）" style "cmt_row_id"
                                 null xfill True
                                 hbox:
                                     spacing 3

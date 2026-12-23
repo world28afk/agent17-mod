@@ -2,7 +2,7 @@
 
 仓库：<https://github.com/world28afk/agent17-mod>（公开，Release 同时发布 MOD 包与安装器，并作为自动更新源）
 
-适用于 **Agent17 0.26.10** 的内置修改器 MOD（v7.1，含「酒局」「摄像机」页）与 Rust 图形化安装器：选择游戏目录 → 校验目录与版本 → 一键安装 / 更新 / 卸载，并支持 **GitHub 自动更新**（检测到 MOD 或安装器新版本时提示，确认后自动下载、校验、应用）。
+适用于 **Agent17 0.26.10** 的内置修改器 MOD（v7.2，含「酒局」「摄像机」页，任务页状态筛选与关联人物）与 Rust 图形化安装器：选择游戏目录 → 校验目录与版本 → 一键安装 / 更新 / 卸载，并支持 **GitHub 自动更新**（检测到 MOD 或安装器新版本时提示，确认后自动下载、校验、应用）。
 
 - 界面：`eframe` / `egui` 深色 + 琥珀金主题，系统文件夹选择框用 `rfd`（Windows 原生对话框）
 - 产物（`dist/`）：
@@ -21,7 +21,7 @@ agent17-mod-installer/
 │   └── game/
 │       └── script/
 │           ├── ActorScript/
-│           │   ├── cheat_menu.rpy        # 修改器主源码 v7.1（227,852 字节）
+│           │   ├── cheat_menu.rpy        # 修改器主源码 v7.2（234,130 字节）
 │           │   └── cheat_assets/*.png    # 28 张 UI 素材（整目录由 MOD 管理）
 │           └── Menu/
 │               └── homemenu.rpy          # 主界面入口（移除旧版内联 use）
@@ -65,6 +65,7 @@ copy target\release\agent17-mod-cli.exe dist\
 ### MOD 内新增页面
 
 - 「进度 → 酒局」：剩余回合、每轮抽牌数、候选牌胜率（逐张 / 全部 100% 或 0%、必胜 / 必败模式）、双方酒量、skinship。v7.1 起不再替换 store 里的 `tick_paper_rock_scissonrs` / `check_dice_game`（之前会让保存 / 自动存档在 pickle store 时崩溃），猜拳、骰子、猜杯子按实际游玩结果判定。
+- 「进度 → 任务」（v7.2 修复）：状态筛选按 `gd_InventoryQuest[pKey].tesk` 判定——已完成（`tesk==3`）、进行中（`tesk in (1,2)` 或前置任务 `first_quest` 已完成的解锁任务）、未开始；每行显示「关联人物: 名字 / 名字」（目标人物 > 图标人物 > 移动人物 > 任务 key 中的角色名），搜索框同时匹配任务名、key 与关联人物名；顶部显示 任务总数 / 已完成 / 进行中 / 未开始。
 - 「进度 → 摄像机」：Anriel 家 8 个机位（`hiden_camera` / 隐藏摄像机）的「永远有电」开关（`CameraData.battery` 锁定 9999999，等同原子能电池；`NextDay / SubBattery` 不再扣电）、关闭时恢复 100、立即充满全部机位（可撤销）。钩子在 `init 10` 安装，开关随存档保存。
 
 ## 自动更新
@@ -83,8 +84,8 @@ copy target\release\agent17-mod-cli.exe dist\
 {
   "schema": 1,
   "notes": "更新说明",
-  "installer": {"version": "1.2.0", "asset": "agent17-mod-installer.exe", "sha256": "<64 hex>", "size": 5847040},
-  "mod": {"version": "7.1", "asset": "mod-payload.zip", "sha256": "<64 hex>", "size": 87213}
+  "installer": {"version": "1.3.0", "asset": "agent17-mod-installer.exe", "sha256": "<64 hex>", "size": 5847040},
+  "mod": {"version": "7.2", "asset": "mod-payload.zip", "sha256": "<64 hex>", "size": 87213}
 }
 ```
 
@@ -160,5 +161,6 @@ cargo test
 | 无任何版本信息 | 阻止安装并提示先启动一次游戏 |
 | 删除 `.agent17_mod` 后卸载 | 删除内容一致的文件，保留被改动过的 `homemenu.rpy` |
 | GitHub Release `check-update` | 与最新发布一致时报告已是最新 |
+| 任务页（v7.2） | 708 个任务：全部 708 / 已完成 7 / 进行中 8 / 未开始 693；点三种筛选后逐条符合分类；搜索 Erica 得 14 条且再叠「已完成」得 3 条（q_erica_1..3）；`q_anriel_16` → `Anriel / 鹦鹉`、`card_nora_save` → `Nora / Adele`、`q_money_1` → 空；开始 `q_money_2` 后进行中 8→9 且筛选可见，一键完成后已完成 7→8 且筛选可见 |
 | 存档 pickle（v7.1） | 安装「酒局」胜率 hook + 摄像机永远有电后，`dump((roots, log))`（与 `renpy.save` 同一序列化路径）成功；v7.0 会报 `Can't get local object ..._cheat_tick` 导致存档崩溃 |
 | 本地清单模拟新版本 | 检测到注入器 / MOD 更新；`update-mod` 下载校验并安装新版 MOD；`download-installer` 校验并保存新版 exe；SHA-256 不匹配时拒绝 |
