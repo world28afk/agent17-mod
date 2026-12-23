@@ -54,4 +54,4 @@ if ($exists) {
 }
 if ($LASTEXITCODE -ne 0) { throw "gh release failed" }
 
-gh release view $Tag --json url,tagName,isLatest
+gh release view $Tag --json url,tagName,isDraft,isPrerelease
