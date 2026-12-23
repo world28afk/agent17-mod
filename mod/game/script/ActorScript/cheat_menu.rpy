@@ -614,38 +614,10 @@ init python:
                 cls.RandomRate = _cheat_rr
                 cls.RandomJump = _cheat_rj
                 cls._cheat_drink_hooked = True
-            # 猜拳小游戏：tick_paper_rock_scissonrs(result) 决定 win/lose/draw
-            tick = getattr(store, "tick_paper_rock_scissonrs", None)
-            if callable(tick) and not getattr(tick, "_cheat_drink_hooked", False):
-                def _cheat_tick(result, _orig=tick):
-                    try:
-                        mode = str(getattr(store, "g_cheat_drink_mode", "") or "")
-                        if mode == "win":
-                            result = "win"
-                        elif mode == "lose":
-                            result = "lose"
-                    except Exception:
-                        pass
-                    return _orig(result)
-
-                _cheat_tick._cheat_drink_hooked = True
-                store.tick_paper_rock_scissonrs = _cheat_tick
-            # 骰子小游戏：check_dice_game(num) 判定是否猜中点数
-            cdg = getattr(store, "check_dice_game", None)
-            if callable(cdg) and not getattr(cdg, "_cheat_drink_hooked", False):
-                def _cheat_cdg(num, _orig=cdg):
-                    try:
-                        mode = str(getattr(store, "g_cheat_drink_mode", "") or "")
-                        if mode == "win":
-                            return True
-                        if mode == "lose":
-                            return False
-                    except Exception:
-                        pass
-                    return _orig(num)
-
-                _cheat_cdg._cheat_drink_hooked = True
-                store.check_dice_game = _cheat_cdg
+            # v7.1 重要修复：这里不再替换 store 里的 tick_paper_rock_scissonrs / check_dice_game。
+            # 游戏存档会 pickle 整个 store 与回滚日志；被换下来的原函数按名字已找不到，
+            # 会报 "Can't get local object ..." / "not the same object as store.xxx" 并让存档崩溃。
+            # 猜拳、骰子等小游戏按实际游玩结果判定；胜率模式只作用于候选取胜率（MemoryData.RandomRate / RandomJump）。
         except Exception:
             pass
 
@@ -754,7 +726,7 @@ init python:
                 except Exception:
                     pass
             store.g_cheat_drink_mode = mode
-            _msg = {"": "胜率模式：正常（游戏原版随机）", "win": "胜率模式：必胜（概率牌 100%，猜拳/骰子直接判胜）", "lose": "胜率模式：必败（概率牌 0%，猜拳/骰子直接判负）"}
+            _msg = {"": "胜率模式：正常（游戏原版随机）", "win": "胜率模式：必胜（候选牌胜率 100%）", "lose": "胜率模式：必败（候选牌胜率 0%）"}
             Cheat_UndoPush("drinkmode", "酒局胜率模式: %s → %s" % (old_mode or "正常", mode or "正常"), old_mode, None, old_rates)
             Cheat_Toast(_msg.get(mode, _msg[""]))
             Cheat_SafeSound()
@@ -4781,7 +4753,7 @@ screen cheat_tab_drink():
                         textbutton "正常" style "cmt_chip" selected (d_mode == "") action Function(Cheat_DrinkSetMode, "") yalign 0.5
                         textbutton "必胜（100%）" style "cmt_chip" selected (d_mode == "win") action Function(Cheat_DrinkSetMode, "win") yalign 0.5
                         textbutton "必败（0%）" style "cmt_chip" selected (d_mode == "lose") action Function(Cheat_DrinkSetMode, "lose") yalign 0.5
-                        text "对之后抽到的每张概率牌生效（并同步把当前候选牌改成 100%/0%；猜拳、骰子小游戏按模式判胜/判负；猜杯子仍需自己点对）" style "cmt_note" yalign 0.5
+                        text "对之后抽到的每张概率牌生效（并同步把当前候选牌改成 100%/0%）；猜拳、骰子、猜杯子等小游戏按实际游玩结果判定" style "cmt_note" yalign 0.5
 
                     hbox:
                         spacing 6

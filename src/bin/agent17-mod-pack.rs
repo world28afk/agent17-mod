@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use agent17_mod_installer as core;
 
-const MOD_NOTES: &str = "MOD v7.0：新增「摄像机」页（微型摄像机永远有电：Anriel 家 8 个机位电量锁定 9999999，跨天不掉电）与「酒局」页（回合 / 抽牌数 / 胜率 / 酒量）；安装器 v1.1.0：内置修改器 MOD 安装 / 卸载 / 备份还原 + GitHub 自动更新（检测到 MOD 或安装器新版本时提示并自动更新）。";
+const MOD_NOTES: &str = "MOD v7.1：修复 v6/v7.0 在打开过「酒局」页后保存 / 自动存档时崩溃的问题（不再替换 store 里的 tick_paper_rock_scissonrs / check_dice_game，存档可正常 pickling）；保留「摄像机」页（微型摄像机永远有电：Anriel 家 8 个机位电量锁定 9999999，跨天不掉电）与「酒局」页（回合 / 抽牌数 / 候选牌胜率 / 酒量；猜拳、骰子、猜杯子按实际游玩结果判定）。安装器 v1.2.0：内置修改器 MOD 安装 / 卸载 / 备份还原 + GitHub 自动更新。";
 
 fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
     let mut paths: Vec<PathBuf> = fs::read_dir(dir)
