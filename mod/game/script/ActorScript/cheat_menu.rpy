@@ -331,6 +331,22 @@ init python:
                     Cheat_Toast("已撤销: %s" % label)
                 except Exception:
                     pass
+            elif kind == "camsetup":
+                try:
+                    for _c, _it in (target or []):
+                        _c.SetItem(_it)
+                    Cheat_Toast("已撤销: %s" % label)
+                except Exception:
+                    pass
+            elif kind == "queststate":
+                try:
+                    for _qk, _t in (target or []):
+                        _q = GetQuest(_qk)
+                        if _q is not None:
+                            _q.tesk = int(_t)
+                    Cheat_Toast("已撤销: %s" % label)
+                except Exception:
+                    pass
             Cheat_SafeSound()
         except Exception:
             pass
@@ -918,7 +934,7 @@ init python:
                 name = _CHEAT_CAM_NAMES.get(k, str((TB[k] or {}).get("name", k)))
                 cam = by_loc.get(k)
                 if cam is None:
-                    rows.append((k, name, "未初始化", "—", "等价 0（还没生成机位对象）", -1))
+                    rows.append((k, name, "未放置", "—", "未初始化（电量 0）", -1))
                     continue
                 try:
                     bat = int(cam.GetBattery())
@@ -942,6 +958,148 @@ init python:
         except Exception:
             pass
         return rows
+
+    def Cheat_CamNameCN(key):
+        try:
+            return _CHEAT_CAM_NAMES.get(key, str(key))
+        except Exception:
+            return str(key)
+
+    def Cheat_CamInstalledCount():
+        # 已放置隐藏摄像机的机位数（camera.setup / GetItem() 非 None）
+        try:
+            tb = getattr(store, "TB_Camera", {}) or {}
+            inv = getattr(store, "g_InventoryCamera", []) or []
+            have = {}
+            for cam in inv:
+                try:
+                    have[cam.GetLocation()] = cam.GetItem() is not None
+                except Exception:
+                    pass
+            n = 0
+            for k in tb.keys():
+                if have.get(k):
+                    n += 1
+            return n
+        except Exception:
+            return 0
+
+    def Cheat_CamSetInstalled(key, on):
+        # 在单个房间安装 / 拆除隐藏摄像机：等价于游戏里 SetCamera(key, ItemData("hiden_camera")) / SetItem(None)
+        try:
+            if not IsCameraMap(key):
+                Cheat_Toast("该地点不是摄像头机位：%s" % key)
+                return
+            _cheat_cam_install_hook()
+            cam = GetCamera(key)
+            old_item = cam.GetItem()
+            if bool(on) == bool(old_item is not None):
+                Cheat_Toast("「%s」%s" % (Cheat_CamNameCN(key), "已经装有摄像头" if on else "本来就没有摄像头"))
+                return
+            Cheat_PreRisk("摄像头安装/拆除")
+            Cheat_UndoPush("camsetup", "%s摄像头 %s" % ("安装" if on else "拆除", Cheat_CamNameCN(key)), [(cam, old_item)], None, None)
+            if on:
+                cam.SetItem(ItemData("hiden_camera"))
+                Cheat_Toast("已在「%s」安装隐藏摄像机（无需任务 / 不消耗物品）" % Cheat_CamNameCN(key))
+            else:
+                cam.SetItem(None)
+                try:
+                    sel = getattr(store, "g_selected_camera", None)
+                    if sel is not None and sel.GetLocation() == key:
+                        store.g_selected_camera = None
+                except Exception:
+                    pass
+                Cheat_Toast("已拆除「%s」的隐藏摄像机" % Cheat_CamNameCN(key))
+            Cheat_SafeSound()
+        except Exception:
+            pass
+
+    def Cheat_CamInstallAll():
+        # 一键在 Anriel 家全部机位安装隐藏摄像机（不消耗物品、不需要任务、不需要身处房间）
+        try:
+            _cheat_cam_install_hook()
+            tb = getattr(store, "TB_Camera", {}) or {}
+            uniq = list()
+            for k in list(_CHEAT_CAM_ORDER) + list(tb.keys()):
+                if (k in tb) and (k not in uniq):
+                    uniq.append(k)
+            if not uniq:
+                return
+            Cheat_PreRisk("安装全部摄像头")
+            old = list()
+            changed = 0
+            for k in uniq:
+                cam = GetCamera(k)
+                cur = cam.GetItem()
+                old.append((cam, cur))
+                if cur is None:
+                    cam.SetItem(ItemData("hiden_camera"))
+                    changed += 1
+            if changed:
+                Cheat_UndoPush("camsetup", "安装全部摄像头（%d 个）" % changed, old, None, None)
+                Cheat_Toast("已安装 %d 个隐藏摄像机，机位已放置 %d/%d" % (changed, Cheat_CamInstalledCount(), len(uniq)))
+                Cheat_SafeSound()
+            else:
+                Cheat_Toast("全部 %d 个机位都已经装有摄像头" % len(uniq))
+        except Exception:
+            pass
+
+    def Cheat_CamRemoveAll():
+        # 一键拆除全部机位的隐藏摄像机
+        try:
+            _cheat_cam_install_hook()
+            tb = getattr(store, "TB_Camera", {}) or {}
+            Cheat_PreRisk("拆除全部摄像头")
+            old = list()
+            changed = 0
+            for k in list(tb.keys()):
+                cam = GetCamera(k)
+                cur = cam.GetItem()
+                old.append((cam, cur))
+                if cur is not None:
+                    cam.SetItem(None)
+                    changed += 1
+            try:
+                if getattr(store, "g_selected_camera", None) is not None:
+                    store.g_selected_camera = None
+            except Exception:
+                pass
+            if changed:
+                Cheat_UndoPush("camsetup", "拆除全部摄像头（%d 个）" % changed, old, None, None)
+                Cheat_Toast("已拆除 %d 个隐藏摄像机" % changed)
+                Cheat_SafeSound()
+            else:
+                Cheat_Toast("当前没有已安装的摄像头")
+        except Exception:
+            pass
+
+    def Cheat_CamUnlockApp():
+        # 直接完成电脑端摄像头 App 的前置任务 q_camera_anriel1 / q_camera_anriel2（解锁 spy_camera.exe 与后续观看任务）
+        try:
+            Cheat_PreRisk("解锁电脑摄像头 App")
+            old = list()
+            changed = 0
+            for qk in ("q_camera_anriel1", "q_camera_anriel2"):
+                try:
+                    if not IsClearQuest(qk):
+                        old.append((qk, Cheat_QuestStatus(qk)))
+                        try:
+                            if not IsHaveQuest(qk):
+                                StartQuest(qk)
+                        except Exception:
+                            pass
+                        ClearQuest(qk)
+                        changed += 1
+                except Exception:
+                    pass
+            if changed:
+                Cheat_UndoPush("queststate", "完成摄像头前置任务（q_camera_anriel1/2）", old, None, None)
+                Cheat_Toast("已标记完成 %d 个摄像头任务：电脑上可直接打开 spy_camera.exe，后续观看任务已解锁" % changed)
+                Cheat_SafeSound()
+            else:
+                Cheat_Toast("摄像头 App 前置任务（q_camera_anriel1 / q_camera_anriel2）已经完成")
+        except Exception:
+            pass
 
     def Cheat_CamStatusLine():
         try:
@@ -4976,6 +5134,8 @@ screen cheat_tab_cam():
     style_prefix "cmt"
     $ cam_on = Cheat_CamInfiniteOn()
     $ cam_rows = Cheat_CamRows()
+    $ cam_installed = Cheat_CamInstalledCount()
+    $ cam_total = len(cam_rows)
 
     side "c r":
         viewport:
@@ -4997,6 +5157,17 @@ screen cheat_tab_cam():
                         textbutton "关闭（电量恢复 100）" style "cmt_chip" selected (not cam_on) action Function(Cheat_CamSetInfinite, False)
                         textbutton "立即充满全部机位" style "cmt_action" action Function(Cheat_CamFillAll)
 
+                    hbox:
+                        spacing 6
+                        text "房间安装:" style "cmt_label" yalign 0.5
+                        textbutton "一键安装全部摄像头" style "cmt_action" action Function(Cheat_CamInstallAll)
+                        textbutton "全部拆除" style "cmt_mini" action Function(Cheat_CamRemoveAll)
+                        textbutton "解锁电脑摄像头 App" style "cmt_mini" action Function(Cheat_CamUnlockApp)
+                        null xfill True
+                        text "已放置 [cam_installed]/[cam_total]" style "cmt_note" yalign 0.5
+
+                    text "安装摄像头：直接调用 SetCamera(房间, ItemData(\"hiden_camera\"))，与游戏里在房间菜单选「安装隐藏摄像机」效果一致——不需要任务 q_camera_anriel1、不需要身处该房间、不消耗隐藏摄像机物品；每个机位可在下方列表单独「安装 / 拆除」，全部操作可撤销。" style "cmt_note"
+                    text "解锁电脑摄像头 App：直接把 q_camera_anriel1 / q_camera_anriel2 标记完成，电脑上无需再做任务即可打开 spy_camera.exe 看监控；后续观看任务（q_camera_anriel3 / katarina1 / zuzana1 等）随之解锁。" style "cmt_note"
                     text "原版机制：摄像机每天自动 -10 电量，没电后监控画面显示无信号；可用「电池」充到 100，或用「原子能电池」设为 9999999。" style "cmt_note"
                     text "开启「永远有电」后：Anriel 家 8 个机位全部锁定为 9999999（等同原子能电池），每日结算与新机位初始化都不再掉电，监控画面不会再因没电黑屏；关闭时会把高于 100 的电量恢复为 100，之后按原版消耗。开关状态随存档保存。" style "cmt_note"
 
@@ -5030,10 +5201,17 @@ screen cheat_tab_cam():
                                         else:
                                             text "[cam_row[3]]" style "cmt_row_name" color "#8B98B0"
                                             text "[cam_row[4]]" style "cmt_row_id"
+                                    vbox:
+                                        spacing 2
+                                        yalign 0.5
+                                        if cam_row[2] == "已放置":
+                                            textbutton "拆除" style "cmt_mini" action Function(Cheat_CamSetInstalled, cam_row[0], False)
+                                        else:
+                                            textbutton "安装" style "cmt_mini" action Function(Cheat_CamSetInstalled, cam_row[0], True)
                     else:
                         text "未读取到 TB_Camera，可能当前不在可读取游戏状态的场景。" style "cmt_note"
 
-                    text "「已放置」= 该房间已经装了隐藏摄像机；「未放置」= 机位对象已存在但还没在游戏里安装（电量依旧会被锁定）。" style "cmt_note"
+                    text "「已放置」= 该房间已经装了隐藏摄像机；「未放置」= 还没安装（电量依旧会被锁定）。每行右侧「安装 / 拆除」可单独操作，等价于游戏里在房间菜单安装，但跳过任务与物品消耗。" style "cmt_note"
 
         vbar:
             style "cmt_vbar"

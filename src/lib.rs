@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub mod update;
 
 /// MOD 版本号（写入安装清单；自动更新时与 GitHub 清单里的 `mod.version` 比较）。
-pub const MOD_VERSION: &str = "7.2";
+pub const MOD_VERSION: &str = "7.3";
 /// 支持的游戏版本。
 pub const TARGET_GAME_VERSION: &str = "0.26.10";
 /// 打包该 MOD 时使用的 Ren'Py 脚本版本（仅作提示，不阻断安装）。
