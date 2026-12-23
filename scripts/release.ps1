@@ -39,8 +39,11 @@ if (-not $SkipPush) {
 }
 
 $exists = $false
-gh release view $Tag --json tagName 2>$null | Out-Null
+$prevEAP = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+gh release view $Tag --json tagName *> $null
 if ($LASTEXITCODE -eq 0) { $exists = $true }
+$ErrorActionPreference = $prevEAP
 
 if ($exists) {
     Write-Host "==> release $Tag exists, uploading assets (--clobber)"
